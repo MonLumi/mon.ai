@@ -1,0 +1,19 @@
+{
+  "repoRoots": [],
+  "scanDepth": 3,
+  "assistant": {
+    "model": "default",
+    "effort": "medium"
+  },
+  "clientZones": {},
+  "clientMonitoring": {},
+  "ignore": [
+    "node_modules",
+    "bin",
+    "obj",
+    ".vs",
+    "dist",
+    "build"
+  ],
+  "orgAliases": {}
+}
