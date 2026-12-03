@@ -115,6 +115,15 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; font-size: 11px; color: var(--muted); }
 .bar .fill { width: 100%; max-width: 30px; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; }
 .bar .v { color: var(--text); font-weight: 600; }
+.bar:hover .fill { filter: brightness(1.15); }
+.week-tip { position: fixed; width: min(360px, calc(100vw - 16px)); z-index: 20; padding: 8px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(16,24,40,.18); font-size: 12.5px; pointer-events: none; }
+.week-tip .wt-row { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; }
+.week-tip .wt-id { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.week-tip .wt-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-tip .wt-time { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.week-tip .wt-total { display: flex; margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--border); font-weight: 600; }
+.week-tip .wt-total span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.week-tip .sub { margin-top: 3px; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--border); vertical-align: top; }

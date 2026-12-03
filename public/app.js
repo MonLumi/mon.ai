@@ -2083,7 +2083,9 @@ function drawWeekBars(perf, weekStart, todayStr) {
   const inWeek = (d) => !perf.weekStart || d.date >= perf.weekStart;
   const solved = (perf.solvedByDay || []).filter(inWeek).map((d) => ({ ...d, v: d.solved }));
   // Today's bar follows the "Logged today" KPI, which refreshes every sync (the week scan runs every 10 min).
-  const logged = (perf.loggedByDay || []).filter(inWeek).map((d) => ({ ...d, v: d.date === todayStr && perf.loggedToday?.day === todayStr ? perf.loggedToday.seconds : d.seconds }));
+  const logged = (perf.loggedByDay || []).filter(inWeek).map((d) => (d.date === todayStr && perf.loggedToday?.day === todayStr
+    ? { ...d, v: perf.loggedToday.seconds, tickets: [...perf.loggedToday.tickets].sort((a, b) => b.seconds - a.seconds) }
+    : { ...d, v: d.seconds }));
   const sum = (l) => l.reduce((n, d) => n + (d.v || 0), 0);
   const tabs = {
     solved: { label: 'Solved', tip: 'Your tickets solved each day', count: sum(solved), days: solved },
@@ -2102,10 +2104,34 @@ function drawWeekBars(perf, weekStart, todayStr) {
   const days = tabs[tab].days;
   const show = (v) => (v == null ? '–' : tab === 'logged' ? (v ? fmtDuration(v) : '0') : v);
   const max = Math.max(1, ...days.map((d) => d.v || 0));
-  $('#bars').innerHTML = days.length ? days.map((d) => `<div class="bar${d.date === todayStr ? ' today' : ''}${d.future ? ' future' : ''}" title="${d.date}: ${d.future ? 'later this week' : tab === 'logged' ? `${show(d.v)} logged` : `${d.v ?? '?'} solved`}">
+  $('#bars').innerHTML = days.length ? days.map((d, i) => `<div class="bar${d.date === todayStr ? ' today' : ''}${d.future ? ' future' : ''}" data-i="${i}">
       <span class="v">${d.future ? '' : show(d.v)}</span><div class="fill" style="height:${((d.v || 0) / max) * 90}px"></div>
-      <span>${new Date(d.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' })}</span></div>`).join('')
+      <span>${new Date(d.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' })}</span></div>`).join('') + '<div class="week-tip" id="weekTip" hidden></div>'
     : `<div class="sub" style="grid-column:1/-1">${tab === 'logged' ? 'Loads after the next sync (the week is scanned every 10 min).' : 'No data yet.'}</div>`;
+  const tip = $('#weekTip');
+  if (!tip) return;
+  const dur = (s) => (s == null ? '–' : s ? fmtDuration(s) : '0');
+  $('#bars').onmousemove = (e) => {
+    const bar = e.target.closest('.bar');
+    if (!bar) { tip.hidden = true; return; }
+    const d = days[Number(bar.dataset.i)];
+    const list = d.tickets || [];
+    const head = esc(new Date(d.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }));
+    const rows = list.map((t) => `<div class="wt-row"><span class="wt-id">#${t.id}</span><span class="wt-sub">${t.org ? `<b>${esc(t.org)}</b> · ` : ''}${esc(t.subject || '')}</span><span class="wt-time">${dur(t.seconds)}</span></div>`).join('');
+    const mine = list.reduce((n, t) => n + (t.seconds || 0), 0);
+    const total = tab === 'logged'
+      ? `<div class="wt-total">${list.length} ticket${list.length === 1 ? '' : 's'}<span>${dur(d.v)}</span></div>`
+      : `<div class="wt-total">${d.v ?? '?'} solved · my time<span>${dur(mine)}</span></div>`;
+    tip.innerHTML = `<b>${head}</b>${d.future ? '<div class="sub">Later this week</div>'
+      : list.length ? rows + total
+      : `<div class="sub">${tab === 'logged' ? (d.v ? `${dur(d.v)} logged (ticket list after the next week scan)` : 'Nothing logged') : d.v ? `${d.v} solved (list after the next sync)` : 'Nothing solved'}</div>`}`;
+    tip.hidden = false;
+    // Fixed to the viewport: the card scrolls (overflow:auto) and would clip it.
+    const box = $('#bars').getBoundingClientRect(), r = bar.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+    tip.style.top = `${box.bottom + 6 + h > innerHeight - 8 ? Math.max(8, box.top - h - 6) : box.bottom + 6}px`;
+  };
+  $('#bars').onmouseleave = () => { tip.hidden = true; };
 }
 
 /** Dashboard: agents active this week (from Monday): time logged, open tickets in their queue, resolved. */
