@@ -4226,7 +4226,7 @@ async function ticketPage(id, chatId) {
   const tid = Number(id);
   if (!tid) { view.innerHTML = '<div class="empty">Not a ticket number.</div>'; return; }
   view.innerHTML = `<div class="tv ${tvClientShown() ? 'client-open' : ''}" id="tv">
-    <header class="tv-head"><div class="tvh-info" id="tvHeadInfo"><h1>#${esc(tid)}</h1></div><div class="tvh-actions"><div class="tvh-chat" id="tvHeadChat"></div><div class="tvh-zendesk" id="tvHeadZendesk"></div></div></header>
+    <header class="tv-head"><div class="tvh-info" id="tvHeadInfo"><h1>#${esc(tid)}</h1></div><div class="tvh-actions"><span class="seg small tvh-panes" id="tvPanes" title="Show both panels, or hide one (remembered for this screen size)">${[['chat', 'AI chat', 'Only the Chat panel (hide the Zendesk panel)'], ['both', 'Both', 'Chat panel and Zendesk panel side by side'], ['zendesk', 'Zendesk', 'Only the Zendesk panel (hide the Chat panel)']].map(([k, l, t]) => `<button type="button" data-panes="${k}" title="${t}">${l}</button>`).join('')}</span><div class="tvh-chat" id="tvHeadChat"></div><div class="tvh-zendesk" id="tvHeadZendesk"></div></div></header>
     <section class="tv-col tv-chat" id="tvChat"><div class="sub">Loading…</div></section>
     <div class="tv-split" id="tvSplit" title="Drag to make the Chat panel or the Zendesk panel wider · double-click to reset" role="separator" aria-orientation="vertical"></div>
     <section class="tv-col tv-zendesk" id="tvZendesk"></section>
@@ -4257,6 +4257,17 @@ async function ticketPage(id, chatId) {
     split.addEventListener('pointerup', up);
   });
   split.addEventListener('dblclick', () => { setSplit(0); try { localStorage.removeItem(splitKey); } catch { /* ignore */ } });
+  // ---- Both panels, or only one of them; remembered per screen size (so the 1080p screen can hide one, the 4K keeps both)
+  const panesKey = `mon.tvPanes.${screen.width}x${screen.height}`;
+  const setPanes = (p, save) => {
+    if (!['chat', 'zendesk'].includes(p)) p = 'both';
+    tv.classList.toggle('only-chat', p === 'chat');
+    tv.classList.toggle('only-zendesk', p === 'zendesk');
+    tv.querySelectorAll('[data-panes]').forEach((b) => b.classList.toggle('active', b.dataset.panes === p));
+    if (save) try { if (p === 'both') localStorage.removeItem(panesKey); else localStorage.setItem(panesKey, p); } catch { /* ignore */ }
+  };
+  try { setPanes(localStorage.getItem(panesKey)); } catch { setPanes('both'); }
+  $('#tvPanes').addEventListener('click', (e) => { const b = e.target.closest('[data-panes]'); if (b) setPanes(b.dataset.panes, true); });
   // ---- Client panel: on the right, or as a strip under the header (Auto: top when the screen is narrow, e.g. portrait)
   const clientPos = () => { try { return localStorage.getItem('mon.tvSidePos') || 'auto'; } catch { return 'auto'; } };
   const placeClient = () => {

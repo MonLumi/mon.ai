@@ -1385,3 +1385,13 @@ body.rte-sizing-col, body.rte-sizing-row { user-select: none; }
 .az-kb-md { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; max-height: 70vh; overflow: auto; font-size: 13.5px; }
 .az-kb-md h1 { font-size: 16px; } .az-kb-md h2 { font-size: 14.5px; } .az-kb-md h3 { font-size: 13.5px; }
 .az-kb-edit { width: 100%; box-sizing: border-box; min-height: 260px; max-height: 75vh; resize: vertical; font-size: 12.5px; line-height: 1.5; }
+/* Ticket workspace: both panels, or only the Chat panel / only the Zendesk panel (header switch) */
+.tvh-panes { flex: none; }
+.tv.only-chat > .tv-zendesk, .tv.only-chat > .tv-split, .tv.only-zendesk > .tv-chat, .tv.only-zendesk > .tv-split { display: none; }
+@media (min-width: 1101px) {
+  .tv.only-chat, .tv.only-chat.client-open.client-top { grid-template-columns: minmax(0, 1fr) 0 0; }
+  .tv.only-chat.client-open { grid-template-columns: minmax(0, 1fr) 0 0 320px; }
+  .tv.only-zendesk, .tv.only-zendesk.client-open.client-top { grid-template-columns: 0 0 minmax(0, 1fr); }
+  .tv.only-zendesk.client-open { grid-template-columns: 0 0 minmax(0, 1fr) 320px; }
+  .tv.only-chat, .tv.only-zendesk { column-gap: 0; }
+}
