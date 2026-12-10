@@ -61,7 +61,7 @@ Any of the following (at least one):
    4. Correct the custom rule itself: the IP or geo list, `RemoteAddr`/`SocketAddr`, or the rate threshold.
    5. If it is a true positive, make no change and explain the block.
    - Before recommending a change, check whether the policy is shared across several hosts or profiles (the security-policy associations) and state the impact.
-   - If the policy is managed in IaC, say to change it there. Find it with `git_repos` / `git_log` and file reads (search for the policy name), and `ado_query` for its pipeline.
+   - If the policy is managed in IaC, say to change it there. Find it with `git_repos` / `git_log` and file reads (search for the policy name), and `ado_pipelines` / `ado_pipeline_definition` for the pipeline that deploys it.
 
 ## Output
 - **Verdict:** blocking layer, WAF policy, rule ID(s) with descriptions, mode and action.

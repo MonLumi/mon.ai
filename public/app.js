@@ -2785,6 +2785,11 @@ function describeTool(t) {
     case 'azure_chart': return { icon: '📈', label: i.kind === 'metrics' || /ChartDefinition/i.test(i.portalUrl || '') ? 'Charting Azure metrics' : 'Running a KQL query', detail: short([i.title, i.resource && lastPart(i.resource), (i.metrics || []).map((m) => m.name).join(', '), i.timespan].filter(Boolean).join(' · ') || (i.query || i.portalUrl || '')) };
     case 'ado_query': return { icon: '📋', label: 'Azure DevOps query', detail: short(`${i.org || ''} ${i.wiql || ''}`) };
     case 'ado_my_work': return { icon: '📋', label: 'My Azure DevOps work', detail: i.org || '' };
+    case 'ado_pipelines': return { icon: '🚀', label: 'Listing pipelines', detail: short([i.org, i.project, i.search].filter(Boolean).join(' · ')) };
+    case 'ado_pipeline_runs': return { icon: '🚀', label: i.kind === 'release' ? 'Listing releases' : 'Listing pipeline runs', detail: short([i.org, i.pipeline, i.branch, i.result].filter(Boolean).join(' · ')) };
+    case 'ado_run_log': return { icon: '🚀', label: 'Reading pipeline run log', detail: short(i.url || [i.org, i.runId && `run ${i.runId}`, i.task, i.grep].filter(Boolean).join(' · ')) };
+    case 'ado_pipeline_definition': return { icon: '🚀', label: 'Reading pipeline definition', detail: short(i.url || [i.org, i.pipeline, i.ref].filter(Boolean).join(' · ')) };
+    case 'ado_repo_file': return { icon: '📄', label: `Reading ${lastPart(i.path || i.repo || '')} in Azure Repos`, detail: short([i.org, i.repo, i.ref].filter(Boolean).join(' · ')) };
     case 'git_repos': return { icon: '⎇', label: 'Listing repositories', detail: i.org || '' };
     case 'offer_git_pull': return { icon: '⎇', label: 'Checking for new commits', detail: short(lastPart(i.repo || '')) };
     case 'git_log': return { icon: '⎇', label: 'Reading git history', detail: short(lastPart(i.repo || i.path)) };
@@ -4452,7 +4457,7 @@ async function skillEditor(id) {
       <textarea name="description" rows="2" placeholder="Check a client's Cloudflare DNS and WAF for a hostname. Use when asked about DNS, WAF, or why a site is blocked.">${esc(s.description)}</textarea></label>
     <label class="f">Instructions (Markdown): the steps, which tools to use, and what the answer should look like
       <textarea name="instructions" class="mono skill-body" rows="22">${esc(s.instructions)}</textarea></label>
-    <div class="sub">Tip: tools the assistant can use include my_tickets, zendesk_ticket, zendesk_search, daily_performance, cloudflare_zones, cloudflare_get, azure_profiles, azure_cli, ado_query, ado_my_work, git_repos, git_log, and reading files under your repo roots. Everything stays read-only.</div>
+    <div class="sub">Tip: tools the assistant can use include my_tickets, zendesk_ticket, zendesk_search, daily_performance, cloudflare_zones, cloudflare_get, azure_profiles, azure_cli, ado_query, ado_my_work, ado_pipelines, ado_pipeline_runs, ado_run_log, ado_pipeline_definition, ado_repo_file, git_repos, git_log, and reading files under your repo roots. Everything stays read-only.</div>
     </form>`;
   const f = $('#skForm');
   f.onsubmit = async (e) => {

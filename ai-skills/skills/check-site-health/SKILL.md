@@ -112,7 +112,7 @@ Use `--interval PT5M` with `--aggregation Maximum Average` over the same window.
 
 **What changed** (restarts, swaps, scaling, config, deployments):
 `az monitor activity-log list --subscription <sub> --start-time <t0 minus 2h> --end-time <t1> --query "[?operationName.value!='Microsoft.Authorization/policies/audit/action'].{t:eventTimestamp,op:operationName.localizedValue,res:resourceId,who:caller,status:status.value}" -o json`
-- Also check `ado_query` and `git_log` for releases to this client in the window.
+- Also check `ado_pipeline_runs` (with `days`) and `git_log` for deployments to this client in the window; a run that lines up with the incident is worth `ado_run_log` (or /check-pipeline).
 
 **Optional:** find the top slow or failing URLs with `az monitor app-insights query`. On some tenants this fails with InvalidTokenError. If it does, say so and rely on the metrics.
 
