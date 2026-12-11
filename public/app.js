@@ -2756,6 +2756,7 @@ function describeTool(t) {
   const zone = i.zone ? ` · ${i.zone}` : '';
   if (t.name.startsWith('skill: ')) return { icon: '✦', label: `Using skill /${t.name.slice(7)}`, detail: '' };
   switch (t.name) {
+    case 'Agent': return { icon: '⑂', label: 'Sub-agent', detail: short(i.description || '') };
     case 'my_tickets': return { icon: '🎫', label: 'Listing my tickets', detail: i.org || '' };
     case 'zendesk_ticket': return { icon: '🎫', label: `Reading ticket #${i.id ?? i.ticketId ?? ''}`, detail: '' };
     case 'zendesk_search': return { icon: '🔎', label: 'Searching Zendesk', detail: short(i.query) };
@@ -2821,17 +2822,20 @@ function workLog(c, running = false) {
     const d = describeTool(t);
     const state = t.ms == null ? (running ? 'run' : 'done') : t.ok === false ? 'err' : 'ok';
     const mark = state === 'run' ? '<span class="spinner"></span>' : state === 'err' ? '✕' : '✓';
+    const kids = tools.filter((x) => x.parent === t.id); // a sub-agent's own tool calls
     return `<li class="wl-step ${state}" title="${esc(JSON.stringify(t.input || {}).slice(0, 800))}">
       <span class="wl-mark">${mark}</span><span class="wl-icon">${d.icon}</span>
       <span class="wl-text"><span class="wl-label">${esc(d.label)}</span>${d.detail ? `<span class="wl-detail">${esc(d.detail)}</span>` : ''}${t.summary ? `<span class="wl-result">${esc(t.summary)}</span>` : ''}</span>
-      <span class="wl-time">${t.ms != null ? fmtSecs(t.ms) : state === 'run' && t.at ? `<span data-clock="${t.at}">${fmtSecs(Date.now() - t.at)}</span>` : ''}</span></li>`;
+      <span class="wl-time">${t.ms != null ? fmtSecs(t.ms) : state === 'run' && t.at ? `<span data-clock="${t.at}">${fmtSecs(Date.now() - t.at)}</span>` : ''}</span>
+      ${kids.length ? `<ol class="wl-steps wl-sub">${kids.map(toolRow).join('')}</ol>` : ''}</li>`;
   };
   // Interleave: tool t came after t.n notes. Older replies have no n: their tools go after the notes.
+  const top = tools.filter((t) => !t.parent);
   const steps = [];
-  const byN = (k) => tools.filter((t) => (t.n ?? notes.length) === k).map(toolRow);
+  const byN = (k) => top.filter((t) => (t.n ?? notes.length) === k).map(toolRow);
   steps.push(...byN(0));
   notes.forEach((n, k) => { steps.push(`<li class="wl-note"><div class="md">${md(n)}</div></li>`); steps.push(...byN(k + 1)); });
-  steps.push(...tools.filter((t) => (t.n ?? notes.length) > notes.length).map(toolRow));
+  steps.push(...top.filter((t) => (t.n ?? notes.length) > notes.length).map(toolRow));
   const doneLabel = `Worked through ${tools.length} step${tools.length === 1 ? '' : 's'}${c.durationMs ? ` · ${fmtSecs(c.durationMs)}` : ''}${failed ? ` · <span class="wl-fail">${failed} failed</span>` : ''}${skill ? ` · skill <b>${esc(skill)}</b>` : ''}`;
   const runLabel = current ? (() => { const d = describeTool(current); return `${esc(d.label)}${d.detail ? ` <span class="wl-detail">${esc(d.detail)}</span>` : ''}`; })()
     : esc(notes.at(-1)?.split('\n')[0].slice(0, 140) || (tools.length ? 'Thinking about the results…' : 'Thinking…'));
