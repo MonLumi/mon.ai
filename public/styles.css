@@ -408,6 +408,12 @@ label.f textarea { padding: 7px 9px; border: 1px solid var(--border); border-rad
 .plan-step[data-status="skipped"] .plan-main { opacity: .6; }
 .plan-run:empty { display: none; }
 .plan-run { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.plan-diff { font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 12.5px; line-height: 1.45; overflow-x: auto; white-space: pre; max-height: 420px; overflow-y: auto; }
+.plan-diff .da { color: var(--green); background: var(--green-soft, transparent); display: inline-block; min-width: 100%; }
+.plan-diff .dd { color: var(--red); background: var(--red-soft, transparent); display: inline-block; min-width: 100%; }
+.plan-diff .dk { color: var(--muted); }
+.plan-diff .dh { color: var(--muted); font-weight: 600; }
+.modal .plan-diff { max-height: 260px; }
 .plan-cmd pre, .msg.assistant .plan-cmd pre { white-space: pre-wrap; word-break: break-all; font-size: 12.5px; padding-right: 84px; background: var(--panel-2); border-radius: 6px; }
 .plan-blocked, .plan-hint { font-size: 12.5px; padding: 6px 10px; border-radius: 6px; background: var(--amber-soft); color: var(--amber); }
 .plan-err pre { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--red-soft); color: var(--red); white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 220px; overflow: auto; }

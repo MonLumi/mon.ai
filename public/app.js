@@ -3030,12 +3030,19 @@ function paramsHtml(params) {
 
 // Params the command block already shows (azure_cli): not repeated as rows.
 const PLAN_HIDDEN_PARAMS = new Set(['args', 'subscription', 'org', 'env', 'tempAccess', 'waitSeconds']);
+const GIT_HIDDEN_PARAMS = new Set(['command', 'repo']);
+const isDiff = (t) => /^@@ -\d/m.test(t || '');
+/** A unified diff with added / removed lines coloured. */
+const diffHtml = (t) => `<div class="plan-content plan-diff">${String(t).split('\n').map((l) => {
+  const cls = /^(\+\+\+|---) /.test(l) || /^(diff|index) /.test(l) ? 'dh' : l.startsWith('@@') ? 'dk' : l.startsWith('+') ? 'da' : l.startsWith('-') ? 'dd' : '';
+  return `<span${cls ? ` class="${cls}"` : ''}>${esc(l)}</span>`;
+}).join('\n')}</div>`;
 function planCard(p) {
   if (!p?.steps?.length) return '';
   const steps = p.steps.map((s, i) => {
     const [icon, kind] = PLAN_ICONS[s.action] || ['•', s.action];
     const risk = s.risk || (s.action === 'zendesk_public_reply' ? 'high' : '');
-    const params = Object.fromEntries(Object.entries(s.params || {}).filter(([k]) => s.action !== 'azure_cli' || !PLAN_HIDDEN_PARAMS.has(k)));
+    const params = Object.fromEntries(Object.entries(s.params || {}).filter(([k]) => (s.action !== 'azure_cli' || !PLAN_HIDDEN_PARAMS.has(k)) && (s.action !== 'git' || !GIT_HIDDEN_PARAMS.has(k))));
     const env = s.action === 'azure_cli' && s.params?.env ? `<span class="pill ${s.params.env === 'prod' ? 'red' : ''}">${s.params.env === 'prod' ? 'Prod' : 'NonProd'}</span>` : '';
     const temp = s.params?.tempAccess === 'open' ? '<span class="pill amber">opens temporary access</span>' : s.params?.tempAccess === 'close' ? '<span class="pill green">closes temporary access</span>' : '';
     return `<li class="plan-step" data-step="${i}">
@@ -3044,7 +3051,7 @@ function planCard(p) {
         <div class="plan-line"><span class="plan-kind">${icon} ${esc(kind)}</span>${env}${s.target ? `<span class="pill">${esc(s.target)}</span>` : ''}${risk ? `<span class="pill ${risk === 'high' ? 'red' : risk === 'medium' ? 'amber' : 'green'}">${esc(risk)} risk</span>` : ''}${s.reversible === false ? '<span class="pill amber">can\'t undo</span>' : ''}${temp}<span class="plan-status" data-step-status></span></div>
         <div class="plan-summary">${esc(s.summary)}</div>
         ${Object.keys(params).length ? paramsHtml(params) : ''}
-        ${s.content ? `<div class="plan-content">${esc(s.content)}</div>` : ''}
+        ${s.content ? (isDiff(s.content) ? diffHtml(s.content) : `<div class="plan-content">${esc(s.content)}</div>`) : ''}
         ${s.why ? `<div class="plan-why">${esc(s.why)}</div>` : ''}
         <div class="plan-run" data-step-run></div>
       </div></li>`;
@@ -3058,7 +3065,7 @@ function planCard(p) {
     <ol class="plan-steps">${steps}</ol>
     ${list('Checked', p.checks)}${list('Assumptions to confirm', p.assumptions)}${list('Based on', p.basedOn)}
     <div class="plan-foot">
-      <span class="plan-note">Nothing runs on its own: an Azure CLI step runs only when you click its ▶ Run, as you (your Azure CLI sign-in). Every action is logged on the <a href="#/history">History</a> page.</span>
+      <span class="plan-note">Nothing runs on its own: an Azure CLI or git step runs only when you click its ▶ Run, as you (your Azure CLI sign-in, your git credentials). Every action is logged on the <a href="#/history">History</a> page.</span>
       <span class="plan-actions">
         <button type="button" class="btn" data-plan-revise>✎ Revise</button>
         <button type="button" class="copy-btn" data-plan-copy>${COPY_ICON}<span>Copy plan</span></button>
@@ -3142,7 +3149,19 @@ document.addEventListener('click', async (e) => {
   const url = `/api/plans/${encodeURIComponent(id)}/steps/${n}`;
   const act = b.dataset.stepAct;
   try {
-    if (act === 'run') {
+    if (act === 'run' && s.action === 'git') {
+      const edit = !!s.params?.file;
+      const sub = (s.params?.command || []).filter((a) => a !== 'git')[0];
+      const ok = await confirmDialog({
+        title: `Run step ${n + 1}?`,
+        intro: `${esc(s.summary)}<div class="pp-code plan-cmd" style="margin-top:8px"><pre>${esc(planStates.get(id)?.steps[n]?.command || '')}</pre></div>${edit && isDiff(s.content) ? diffHtml(s.content) : ''}`,
+        rows: [['Repo', esc(s.params?.repo || s.target || '—')], ['Risk', esc(s.risk || '—')], ['Undo', edit ? 'git restore the file (shown after it runs)' : sub === 'push' ? 'Pushed commits stay on the remote branch' : 'Local only']],
+        ok: '▶ Run',
+      });
+      if (!ok) return;
+      b.disabled = true;
+      await api(`${url}/run`, { method: 'POST', body: {} });
+    } else if (act === 'run') {
       const prod = s.params?.env !== 'nonprod';
       const undo = s.params?.rollback ? (Array.isArray(s.params.rollback) ? `az ${s.params.rollback.join(' ')}` : String(s.params.rollback)) : s.reversible === false ? 'Not reversible' : '—';
       const ok = await confirmDialog({

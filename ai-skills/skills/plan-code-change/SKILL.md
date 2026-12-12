@@ -10,7 +10,7 @@ mon-category: Actions
 
 Input: the repo (or client) and what I want changed, e.g. `/plan-code-change CONT add the new redirect for /old-courses to the CD rewrite rules` or `/plan-code-change FAB bump the pipeline agent to windows-2025`.
 
-You **propose** a plan with the `mcp__mon__propose_plan` tool (called `propose_plan` below), I review it.
+You **propose** a plan with the `mcp__mon__propose_plan` tool (called `propose_plan` below), I review it. mon.ai runs each `git` step (file edits, branch, commit, push, pull) when I click its ▶ Run, so every value must be exact and runnable as-is.
 
 ## 1. Find the repo and read the code
 - `git_repos` (filter by `org`) → the repo path, current branch, pending changes, ahead/behind. Pipelines and infra usually live in the client's `*DW-Pipelines` repo.
@@ -21,14 +21,20 @@ You **propose** a plan with the `mcp__mon__propose_plan` tool (called `propose_p
 
 ## 2. Plan the steps
 `action: git`, in this order:
-1. **Branch**: `params`: `repo`, `command: ["switch","-c","<branch>"]` from the up-to-date default branch. Name: `fix/<ticket>-<short-desc>` or `feature/<short-desc>`.
-2. **One step per file edited**: `params`: `repo`, `file` (path relative to the repo), `kind: edit | create | delete`. Put the change in `content` as a **unified diff** (`--- a/…` / `+++ b/…` / `@@` hunks with a few lines of context), exact and complete, so it can be applied as-is. No "…" or placeholders.
-3. **Commit**: `params.command: ["commit","-am","<message>"]`; message style matches `git_log` (often `#<ticket> <what>` or the ADO work item `AB#1234`).
+`params.repo` is always the repo's absolute path from `git_repos`.
+1. **Branch**: `params.command: ["switch","-c","<branch>"]` from the up-to-date default branch. Name: `fix/<ticket>-<short-desc>` or `feature/<short-desc>`.
+2. **One step per file**: `params`: `repo`, `file` (path relative to the repo), `kind: edit | create | delete`.
+   - `edit`: `content` is a **unified diff** of that one file (`--- a/…` / `+++ b/…` / `@@ -<line>,<n> +<line>,<n> @@` hunks, 3 lines of context, context copied exactly from the file you `Read`). No "…" or placeholders. mon.ai applies all hunks or none, and keeps the file's line endings.
+   - `create`: `content` is the whole new file. `delete`: no content.
+   - Two changes to the same file go in one step (several hunks), never two steps.
+3. **Commit**: `params.command: ["commit","-m","<message>"]`; mon.ai stages exactly the files this plan changed (never my other uncommitted work). Message style matches `git_log` (often `#<ticket> <what>` or the ADO work item `AB#1234`).
 4. **Push**: `["push","-u","origin","<branch>"]`.
 5. **Pull request** (`action: ado_update` for ADO repos): `params`: `org`, `project`, `repo`, `source`, `target` (default branch), `title`, reviewers if I named them; PR description in `content`.
 
 Rules:
-- **Never** plan a push straight to `main` / `master` / `release/*`, a force push, a rebase of a shared branch or a history rewrite, unless I asked explicitly (then `risk: high`).
+- mon.ai runs only `switch [-c]`, `checkout [-b] <branch>`, `add <files>`, `commit -m`, `push [-u] <remote> <branch>`, `pull` (fast-forward) and `fetch`. Anything else (merge, rebase, reset, stash, tag…) is a `manual` step with the exact command.
+- Don't plan an edit on a file with my uncommitted changes: mon.ai refuses it. Say so in `checks` instead.
+- **Never** plan a push straight to `main` / `master` / `develop` / `release/*`, a force push, a rebase of a shared branch or a history rewrite: mon.ai refuses them. If I explicitly asked for one, make it a `manual` step with `risk: high`.
 - Secrets: never put keys, passwords or connection strings in a diff. If the change needs one, add a `manual` step (Key Vault / pipeline variable / library) and reference it by name.
 - If the change only takes effect after a pipeline run or deployment, add a `manual` step for that (which pipeline, which environment), or say that plan-azure-change should plan the deploy.
 - Edits to pipelines, infra (Bicep/ARM/Terraform) or prod config are `risk: medium` or higher; say what they affect in `why`.
