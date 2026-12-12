@@ -3065,7 +3065,7 @@ function planCard(p) {
     <ol class="plan-steps">${steps}</ol>
     ${list('Checked', p.checks)}${list('Assumptions to confirm', p.assumptions)}${list('Based on', p.basedOn)}
     <div class="plan-foot">
-      <span class="plan-note">Nothing runs on its own: an Azure CLI or git step runs only when you click its ▶ Run, as you (your Azure CLI sign-in, your git credentials). Every action is logged on the <a href="#/history">History</a> page.</span>
+      <span class="plan-note">Nothing runs on its own: an Azure CLI, git or pull-request step runs only when you click its ▶ Run, as you (your Azure CLI sign-in, your git credentials). Every action is logged on the <a href="#/history">History</a> page.</span>
       <span class="plan-actions">
         <button type="button" class="btn" data-plan-revise>✎ Revise</button>
         <button type="button" class="copy-btn" data-plan-copy>${COPY_ICON}<span>Copy plan</span></button>
@@ -3129,7 +3129,8 @@ function paintPlan(card, st) {
       ${s.blocked ? `<div class="plan-blocked">⛔ ${esc(s.blocked)}</div>` : ''}
       ${s.status === 'waiting_signin' ? '<div class="plan-hint">A sign-in terminal opened. Finish signing in there (MFA too): mon.ai checks every few seconds, then runs the step.</div>' : ''}
       ${s.error && s.status === 'failed' ? `<div class="plan-err"><pre>${esc(s.error.slice(0, 1500))}</pre></div>${STEP_HINTS[s.hint] ? `<div class="plan-hint">${STEP_HINTS[s.hint]}</div>` : ''}` : ''}
-      ${s.output && s.status !== 'failed' ? `<details class="pp-block plan-out" ${busy ? 'open' : ''}><summary>Output${s.finishedAt ? ` · ${esc(new Date(s.finishedAt).toLocaleTimeString())}` : ''}</summary><div class="pp-text">${esc(s.output)}</div></details>` : ''}
+      ${s.output && s.status !== 'failed' ? `<details class="pp-block plan-out" ${busy ? 'open' : ''}><summary>Output${s.finishedAt ? ` · ${esc(new Date(s.finishedAt).toLocaleTimeString())}` : ''}</summary><div class="pp-text">${esc(s.output).replace(/https:\/\/[^\s<"']+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</div></details>` : ''}
+      ${s.action === 'ado_update' && s.status === 'done' && /https:\/\/\S+\/pullrequest\/\d+/.test(s.output || '') ? `<div class="plan-hint"><a href="${esc(s.output.match(/https:\/\/\S+\/pullrequest\/\d+/)[0])}" target="_blank" rel="noopener">Open the pull request ↗</a></div>` : ''}
       ${btns.length || waiting ? `<div class="plan-step-actions">${btns.join('')}${waiting}</div>` : ''}`;
   }
 }
@@ -3157,6 +3158,16 @@ document.addEventListener('click', async (e) => {
         intro: `${esc(s.summary)}<div class="pp-code plan-cmd" style="margin-top:8px"><pre>${esc(planStates.get(id)?.steps[n]?.command || '')}</pre></div>${edit && isDiff(s.content) ? diffHtml(s.content) : ''}`,
         rows: [['Repo', esc(s.params?.repo || s.target || '—')], ['Risk', esc(s.risk || '—')], ['Undo', edit ? 'git restore the file (shown after it runs)' : sub === 'push' ? 'Pushed commits stay on the remote branch' : 'Local only']],
         ok: '▶ Run',
+      });
+      if (!ok) return;
+      b.disabled = true;
+      await api(`${url}/run`, { method: 'POST', body: {} });
+    } else if (act === 'run' && s.action === 'ado_update') {
+      const ok = await confirmDialog({
+        title: `Create the pull request (step ${n + 1})?`,
+        intro: `${esc(s.summary)}<div class="pp-code plan-cmd" style="margin-top:8px"><pre>${esc(planStates.get(id)?.steps[n]?.command || '')}</pre></div>${s.content ? `<div class="plan-content">${esc(s.content)}</div>` : ''}`,
+        rows: [['Visible to', 'Everyone with access to the repo, reviewers are notified'], ['Undo', 'Abandon the PR in Azure DevOps']],
+        ok: '▶ Create PR',
       });
       if (!ok) return;
       b.disabled = true;

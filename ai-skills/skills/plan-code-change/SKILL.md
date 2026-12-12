@@ -29,7 +29,7 @@ You **propose** a plan with the `mcp__mon__propose_plan` tool (called `propose_p
    - Two changes to the same file go in one step (several hunks), never two steps.
 3. **Commit**: `params.command: ["commit","-m","<message>"]`; mon.ai stages exactly the files this plan changed (never my other uncommitted work). Message style matches `git_log` (often `#<ticket> <what>` or the ADO work item `AB#1234`).
 4. **Push**: `["push","-u","origin","<branch>"]`.
-5. **Pull request** (`action: ado_update` for ADO repos): `params`: `org`, `project`, `repo`, `source`, `target` (default branch), `title`, reviewers if I named them; PR description in `content`.
+5. **Pull request** (`action: ado_update`, Azure Repos only; mon.ai creates it when I click Run): `params`: `repo` (the local repo path: mon.ai reads org / project / repo from its origin), `source` (the branch pushed in step 4), `target` (omit for the repo's default branch), `title`, `reviewers` (emails, only if I named them), `workItems` (numbers, e.g. from `AB#1234`), `draft: true` if I asked for a draft. PR description in `content` (plain markdown: what changed, why, how to test). For a GitHub or other remote, make it a `manual` step.
 
 Rules:
 - mon.ai runs only `switch [-c]`, `checkout [-b] <branch>`, `add <files>`, `commit -m`, `push [-u] <remote> <branch>`, `pull` (fast-forward) and `fetch`. Anything else (merge, rebase, reset, stash, tag…) is a `manual` step with the exact command.

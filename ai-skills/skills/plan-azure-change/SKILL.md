@@ -50,7 +50,7 @@ Order and safety:
 4. A **verify** step: a read-only `azure_cli` step with `--query` and `params.expect` (the value that proves it worked, e.g. `"Running"`), plus `params.waitSeconds` (up to 900). mon.ai re-checks it every 10 seconds until it matches. For long jobs (scale, swap, restart over VPN) add `--no-wait` to the change and let the verify step wait.
 - Restarts, swaps, scale-downs and WAF changes on **prod** are `risk: high`; anything with downtime says so in `why`.
 - Secrets, keys, connection strings, role assignments and deletes: plan only if I asked explicitly, as `manual` steps; `risk: high`, and `reversible: false` for deletes.
-- ADO (`ado_update`): `params` = `org`, `project`, `workItem` or `pullRequest`, and the fields to set (`State`, `Assigned To`, `Comment`...). Put a comment's text in `content`. I do these myself for now.
+- ADO (`ado_update`): `params` = `org`, `project`, `workItem` or `pullRequest`, and the fields to set (`State`, `Assigned To`, `Comment`...). Put a comment's text in `content`. I do these myself for now. A new pull request is different: plan it as plan-code-change describes, and mon.ai creates it.
 
 ## 5. IP-restricted resources (temporary access)
 Management changes (restart, scale, app settings, WAF rules, access restrictions) go through Azure Resource Manager and **don't** need my IP allowed. Only direct access to the resource does: SQL queries, storage data, Key Vault data, Kudu / SCM, zip deploy.
