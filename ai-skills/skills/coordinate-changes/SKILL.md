@@ -25,11 +25,11 @@ This skill holds no system details; the domain skills do. Your job is to split t
    | Code, config or pipelines in a repo; branches, commits, PRs | `plan-code-change` |
    | Anything only I can do (approval, call, portal-only step) | `manual` step |
    Plan only what I asked for. If only one system is involved, just follow that skill.
-2. **Load each needed skill** with the Skill tool and follow its "read the current state" and "plan the steps" sections. **Do not** call `propose_plan` from inside a domain skill: collect its steps.
+2. **Load each needed skill** with the Skill tool and follow its "read the current state" and "plan the steps" sections. **Do not** call `propose_plan` from inside a domain skill: collect its steps. If `plan-code-change` needs my branch choice for a repo, ask that first and propose the plan after I answer.
 3. **Merge into one ordered plan**, by dependency:
    1. pre-checks and approvals (`manual`)
    2. infrastructure / Cloudflare / Azure changes, nonprod before prod
-   3. code: branch → edits → commit → push → PR → deploy
+   3. code: branch → edits → commit → push → PR → deploy (on the current branch: no branch or PR step)
    4. verify steps that prove the fix works
    5. **Zendesk last**: the internal note and customer reply describe what was done, then status, then time.
    The customer reply must not promise anything a later step might not deliver; if a change still needs approval, the reply says so.
