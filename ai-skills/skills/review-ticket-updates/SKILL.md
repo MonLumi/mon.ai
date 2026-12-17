@@ -10,7 +10,7 @@ mon-category: Tickets & replies
 
 Input: `/review-ticket-updates <ticket number>` followed by the new comments since this chat last looked (already fetched for you; trimmed of quoted email history and signatures).
 
-Keep it short: this runs often. Do **not** call any tools unless a new comment can't be understood without one (e.g. it only says "see attached"), do not re-summarise the whole ticket, and do not draft a reply.
+Keep it short: this runs often. Do **not** call any tools unless a new comment can't be understood without one (e.g. it only says "see attached" or relies on a screenshot: view it with `zendesk_image`), do not re-summarise the whole ticket, and do not draft a reply.
 
 Reply with:
 

@@ -2759,6 +2759,7 @@ function describeTool(t) {
     case 'Agent': return { icon: '⑂', label: 'Sub-agent', detail: short(i.description || '') };
     case 'my_tickets': return { icon: '🎫', label: 'Listing my tickets', detail: i.org || '' };
     case 'zendesk_ticket': return { icon: '🎫', label: `Reading ticket #${i.id ?? i.ticketId ?? ''}`, detail: '' };
+    case 'zendesk_image': return { icon: '🖼', label: `Viewing images in ticket #${i.id ?? ''}`, detail: '' };
     case 'zendesk_search': return { icon: '🔎', label: 'Searching Zendesk', detail: short(i.query) };
     case 'past_chats': return { icon: '🗂', label: 'Searching past chats', detail: short(i.query || i.org || '') };
     case 'read_chat': return { icon: '💬', label: 'Reading chat', detail: short(i.title || '') };
@@ -4152,7 +4153,7 @@ async function chatPage(id, opts = {}) {
           return;
         }
         const NL = '\n';
-        const lines = u.newComments.map((c) => `— ${c.author} · ${c.public ? (c.agent ? 'public reply' : 'customer reply') : 'internal note'} · ${fmt(c.created_at)}${c.attachments ? ` · ${c.attachments} attachment(s)` : ''}${NL}${c.body}`);
+        const lines = u.newComments.map((c) => `— ${c.author} · ${c.public ? (c.agent ? 'public reply' : 'customer reply') : 'internal note'} · ${fmt(c.created_at)}${c.attachments ? ` · ${c.attachments} attachment(s)` : ''}${c.images ? ` · ${c.images} image(s)` : ''}${NL}${c.body}`);
         // runs the /review-ticket-updates skill: short catch-up on its own (cheaper) model, no draft
         edSet(input, [
           `/review-ticket-updates ${u.ticket.id}`,
@@ -4491,7 +4492,7 @@ async function skillEditor(id) {
       <textarea name="description" rows="2" placeholder="Check a client's Cloudflare DNS and WAF for a hostname. Use when asked about DNS, WAF, or why a site is blocked.">${esc(s.description)}</textarea></label>
     <label class="f">Instructions (Markdown): the steps, which tools to use, and what the answer should look like
       <textarea name="instructions" class="mono skill-body" rows="22">${esc(s.instructions)}</textarea></label>
-    <div class="sub">Tip: tools the assistant can use include my_tickets, zendesk_ticket, zendesk_search, daily_performance, cloudflare_zones, cloudflare_get, azure_profiles, azure_cli, ado_query, ado_my_work, ado_pipelines, ado_pipeline_runs, ado_run_log, ado_pipeline_definition, ado_repo_file, git_repos, git_log, and reading files under your repo roots. Everything stays read-only.</div>
+    <div class="sub">Tip: tools the assistant can use include my_tickets, zendesk_ticket, zendesk_image, zendesk_search, daily_performance, cloudflare_zones, cloudflare_get, azure_profiles, azure_cli, ado_query, ado_my_work, ado_pipelines, ado_pipeline_runs, ado_run_log, ado_pipeline_definition, ado_repo_file, git_repos, git_log, and reading files under your repo roots. Everything stays read-only.</div>
     </form>`;
   const f = $('#skForm');
   f.onsubmit = async (e) => {

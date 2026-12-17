@@ -12,7 +12,7 @@ Input: a ticket number (e.g. `/investigate-ticket 10002`). If none is given, use
 
 Keep it targeted: a handful of checks that test a clear hypothesis, not a sweep of everything.
 
-1. **Understand the ask.** Load the ticket with `zendesk_ticket`. Note the client, environment (prod / non-prod), affected URL or host, error text, time window, and any Ray ID, request ID or screenshot.
+1. **Understand the ask.** Load the ticket with `zendesk_ticket`. Note the client, environment (prod / non-prod), affected URL or host, error text, time window, and any Ray ID, request ID or screenshot (view screenshots with `zendesk_image`).
 2. **Look for a previous case first.** Search `past_chats` with the client code and 2–3 key words (e.g. `NWND waf block`, `FAB cache next`). Also try `zendesk_search` for similar tickets, e.g. `type:ticket organization:NWND "PERF"`. If a past case matches, say so, link it, and check whether the same cause and fix apply before going further.
    **Outage, slowness or errors at a point in time?** Run `incident_timeline` once, with the ticket number and `host` = the affected site, before anything else. It shows when Site24x7 saw that site down (and why), which Azure Monitor alerts fired for the client in Squadcast, and gives a `suggestedWindow`: use it for every log, metric and Cloudflare query below. An Azure alert that fired just before the outage is the first lead. For a fault that isn't time-bound (a config, a rule, one page always broken), skip this.
 3. **State a hypothesis** in one line (e.g. "a Cloudflare custom WAF rule blocks POSTs to /api/perf").
