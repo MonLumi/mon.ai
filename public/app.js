@@ -2769,6 +2769,8 @@ function describeTool(t) {
     case 'cloudflare_get': return { icon: '☁', label: 'Cloudflare API', detail: short(i.path) };
     case 'cloudflare_security_events': return { icon: '🛡', label: 'Cloudflare security events', detail: short(`${[i.action, i.clientRequestPath || i.path, i.since && `since ${i.since}`].filter(Boolean).join(' · ')}${zone}`) };
     case 'cloudflare_security_top': return { icon: '🛡', label: `Top Cloudflare events by ${(i.by || []).join(', ')}`, detail: short(zone.slice(3)) };
+    case 'cloudflare_http_top': return { icon: '☁', label: `Cloudflare HTTP traffic by ${(i.by || []).join(', ')}`, detail: short([i.host, i.path, i.status && [].concat(i.status).join(', '), i.zone].filter(Boolean).join(' · ')) };
+    case 'cloudflare_http_requests': return { icon: '☁', label: 'Cloudflare HTTP requests', detail: short([i.rayId, i.host, i.path, i.status && [].concat(i.status).join(', '), i.zone].filter(Boolean).join(' · ')) };
     case 'incident_timeline': return { icon: '⏱', label: 'Building the incident timeline', detail: short([i.ticket && `#${i.ticket}`, i.org, i.host, i.from && `${i.from} → ${i.to || 'now'}`].filter(Boolean).join(' · ')) };
     case 'site24x7_monitors': return { icon: '📡', label: 'Site24x7 monitor status', detail: short([i.search, (i.status || []).join(', ')].filter(Boolean).join(' · ')) };
     case 'site24x7_outages': return { icon: '📡', label: 'Site24x7 outages', detail: short([i.host || i.monitorId, i.from && `${i.from} → ${i.to || 'now'}`].filter(Boolean).join(' · ')) };
@@ -4492,7 +4494,7 @@ async function skillEditor(id) {
       <textarea name="description" rows="2" placeholder="Check a client's Cloudflare DNS and WAF for a hostname. Use when asked about DNS, WAF, or why a site is blocked.">${esc(s.description)}</textarea></label>
     <label class="f">Instructions (Markdown): the steps, which tools to use, and what the answer should look like
       <textarea name="instructions" class="mono skill-body" rows="22">${esc(s.instructions)}</textarea></label>
-    <div class="sub">Tip: tools the assistant can use include my_tickets, zendesk_ticket, zendesk_image, zendesk_search, daily_performance, cloudflare_zones, cloudflare_get, azure_profiles, azure_cli, ado_query, ado_my_work, ado_pipelines, ado_pipeline_runs, ado_run_log, ado_pipeline_definition, ado_repo_file, git_repos, git_log, and reading files under your repo roots. Everything stays read-only.</div>
+    <div class="sub">Tip: tools the assistant can use include my_tickets, zendesk_ticket, zendesk_image, zendesk_search, daily_performance, cloudflare_zones, cloudflare_get, cloudflare_security_events, cloudflare_security_top, cloudflare_http_top, cloudflare_http_requests, azure_profiles, azure_cli, ado_query, ado_my_work, ado_pipelines, ado_pipeline_runs, ado_run_log, ado_pipeline_definition, ado_repo_file, git_repos, git_log, and reading files under your repo roots. Everything stays read-only.</div>
     </form>`;
   const f = $('#skForm');
   f.onsubmit = async (e) => {

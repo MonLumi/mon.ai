@@ -25,3 +25,4 @@ Keep rules here that apply to most replies; rules for one kind of task belong in
 
 ## Cloudflare
 - The zone is the client code: custom hostnames (e.g. www.northwind.com) live in the client's *.saas.dataweavers.io zone. Use cloudflare_zones only when the client is unclear.
+- Traffic, status codes, cache or speed: cloudflare_http_top (all requests). Blocks and challenges: cloudflare_security_top / cloudflare_security_events (only requests a rule acted on).

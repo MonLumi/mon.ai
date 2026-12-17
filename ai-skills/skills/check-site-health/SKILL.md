@@ -68,8 +68,10 @@ Compare the incident window with the **same window yesterday** and the **same we
 - Split with `--filter "HttpStatusGroup eq '*'"`, `"ClientCountry eq '*'"` and `"Endpoint eq '*'"`.
 - Get `OriginLatency` (Average) and `OriginHealthPercentage` **split with `--filter "Origin eq '*'"`**. The profile-wide average includes idle blue/green and maintenance origins, so it can look falsely low (around 10%). Judge each live origin on its own.
 
-**Cloudflare:** `cloudflare_security_top` with zone=<ORG>, by=[datetimeFifteenMinutes] or [datetimeHour], includeSkip=true.
-- This counts security events only. With skip events it roughly tracks traffic, but use Front Door for totals.
+**Cloudflare:** `cloudflare_http_top` with zone=<ORG>, host=<affected host>, by=[datetimeFifteenMinutes] or [datetimeHour].
+- This counts every visitor request (estimated from samples), with bytes, TTFB and origin response time per bucket.
+- Errors: by=[edgeResponseStatus, originResponseStatus] with status=["5xx"]. An edge 5xx with origin status 0 means Cloudflare got no answer from the origin.
+- Cache: by=[cacheStatus]. A drop in hits sends more load to the origin with no rise in visitors.
 
 **Origin apps** (each live cd, edge-r-* and cm), via `azure_cli`:
 `az monitor metrics list --resource <siteId> --metrics Requests Http5xx Http4xx HttpResponseTime --interval PT5M --start-time <t0> --end-time <t1> --aggregation Total Average`
@@ -78,14 +80,15 @@ Compare the incident window with the **same window yesterday** and the **same we
 **Spike rule:** more than 2x baseline for at least 10 minutes, or a sudden step change. If there is no spike, skip step 3 and go to step 4.
 
 ### 3. Who is causing the spike? (only if there is one)
-Run `cloudflare_security_top` on the spike window with includeSkip=true, one call per grouping:
+Run `cloudflare_http_top` on the spike window, one call per grouping:
 - [clientIP]
 - [clientASNDescription, clientCountryName]
 - [userAgent]
 - [clientRequestPath]
 - [ja4]
 - [verifiedBotCategory]
-- [action, description]
+
+Then `cloudflare_security_top` by=[action, description] for what the rules already blocked or challenged.
 
 Run the same groupings on a baseline window and compare. Look for:
 - **Concentration:** one IP, ASN or JA4 above about 20% of traffic.
@@ -94,7 +97,7 @@ Run the same groupings on a baseline window and compare. Look for:
 - **Bots:** verified bots, AI crawlers (GPTBot, ClaudeBot, Bytespider).
 - **Containment:** many requests already blocked or challenged.
 
-Use `cloudflare_security_events` to sample raw events for a suspect IP, JA4 or path. For Front Door WAF blocks, hand off to `/check-afd-block`. For Cloudflare blocks, hand off to `/check-cf-block`.
+Use `cloudflare_http_requests` to sample raw requests for a suspect IP, JA4 or path. For Front Door WAF blocks, hand off to `/check-afd-block`. For Cloudflare blocks, hand off to `/check-cf-block`.
 
 ### 4. Platform load at the same moment
 Use `--interval PT5M` with `--aggregation Maximum Average` over the same window.

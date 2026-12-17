@@ -16,7 +16,7 @@ Input: a ticket number, Ray ID, URL, IP or client code (e.g. `/check-cf-block 10
 2. **Find the events**
    - With a Ray ID: `cloudflare_security_events` with `rayId`. One request can match several rules (e.g. a skip, then a block); list them all in order of `matchIndex`.
    - Without one: `cloudflare_security_events` filtered by `host`, `path` and/or `clientIP`, limited to the reported time window (`since` / `until`, or `hours`). If nothing comes back, widen the time window, drop the path, or add `includeSkip: true`.
-   - If still nothing: say the request probably never reached a Cloudflare security rule (look at origin, AFD WAF, or the app instead) and stop.
+   - If still nothing: look the request up with `cloudflare_http_requests` (same `rayId`, or host / path / clientIP and time window). If it's there, no security rule blocked it: `originResponseStatus` shows whether the origin, AFD WAF or the app returned the error. Say so and stop. Traffic is sampled, so finding nothing is not proof that the request never reached Cloudflare.
 3. **Measure the impact** with `cloudflare_security_top` for the same rule (`ruleId`) and time window:
    - `by: ["clientRequestHTTPHost","clientRequestPath"]`: what is being hit
    - `by: ["clientIP","clientASNDescription","clientCountryName"]`: who: one tester, the customer's network, a vendor (e.g. Dynatrace, a payment provider), bots?
