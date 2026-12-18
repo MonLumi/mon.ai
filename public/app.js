@@ -1913,7 +1913,7 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
 // ---------------- pages ----------------
 async function dashboard() {
   view.innerHTML = `<div class="page-head"><div><h1>Good ${greeting()}</h1><div class="sub" id="syncLine">Loading…</div></div>
-    <div class="row"><span id="zdAuthSlot"></span><button class="btn" id="syncBtn">Sync now</button><button class="btn primary" id="planBtn">Plan my day with AI</button></div></div>
+    <div class="row"><span id="zdAuthSlot"></span><form class="ticket-jump" id="ticketJump" title="Open any Zendesk ticket by number, even one not assigned to or followed by you"><input id="ticketJumpInput" inputmode="numeric" autocomplete="off" placeholder="Ticket # or Zendesk link" class="search" aria-label="Ticket number"><button class="btn" type="submit">Open</button></form><button class="btn" id="syncBtn">Sync now</button><button class="btn primary" id="planBtn">Plan my day with AI</button></div></div>
     <div id="notice"></div>
     <div class="grid kpis" id="kpis"></div>
     <div class="grid two">
@@ -1924,6 +1924,13 @@ async function dashboard() {
         <div class="card"><h2>By assignee <span class="sub" style="font-weight:400">· this week</span></h2><div id="byAssignee"></div></div>
       </div>
     </div>`;
+  $('#ticketJump').onsubmit = (e) => {
+    e.preventDefault();
+    const v = $('#ticketJumpInput').value.trim();
+    const id = (v.match(/tickets\/(\d+)/) || v.match(/^#?\s*(\d+)$/))?.[1];
+    if (!id) { toast('Enter a ticket number, e.g. 12345'); return; }
+    location.hash = `#/ticket/${id}`;
+  };
   $('#syncBtn').onclick = async (e) => { e.target.disabled = true; try { await api('/api/zendesk/sync', { method: 'POST', body: {} }); toast('Zendesk synced'); } catch (err) { toast(err.message); } e.target.disabled = false; };
   $('#planBtn').onclick = async () => {
     pendingPrompt = 'Plan my day: rank my open tickets by urgency (SLA, priority, staleness, customer waiting), group quick wins, and give me an ordered list with a one-line next action for each. Include my performance so far today.';
@@ -1974,10 +1981,10 @@ function drawQueue(tickets, byMe = [], resolved = []) {
     waiting: { label: 'Pending', tip: 'Your tickets waiting on the customer (pending) or a third party (on hold)', list: inQueue.filter((t) => isMine(t) && statusOf(t).group === 'waiting') },
     ignored: { label: 'Cooled', tip: 'Tickets you cooled down: back in Open when something new happens on them', list: tickets.filter((t) => t.ignored) },
     mine: { label: 'My activity', tip: 'Tickets where you made the latest update in the last 24 hours', list: byMe },
-    done: { label: 'Solved', tip: 'Solved and closed tickets, newest first', list: resolved },
-    all: { label: 'All', tip: 'Open, Pending, Cooled and Solved together', list: [] },
+    done: { label: 'Solved', tip: 'Solved and closed tickets from the last 30 days, newest first', list: resolved },
+    all: { label: 'All', tip: 'Open, Pending, Cooled and Solved (last 30 days) together', list: [] },
   };
-  const allSections = [['Open', groups.action.list], ['Pending · waiting on customer / third party', groups.waiting.list], ['Cooled', groups.ignored.list], ['Solved / Closed', groups.done.list]];
+  const allSections = [['Open', groups.action.list], ['Pending · waiting on customer / third party', groups.waiting.list], ['Cooled', groups.ignored.list], ['Solved / Closed · last 30 days', groups.done.list]];
   groups.all.list = [...new Map(allSections.flatMap(([, l]) => l).map((t) => [t.id, t])).values()];
   $('#queueTabs').innerHTML = Object.entries(groups).map(([k, g]) =>
     `<button class="${k === tab ? 'active' : ''}" data-qtab="${k}" title="${esc(g.tip)}">${g.label} <span class="count">${g.list.length}</span></button>`).join('');
@@ -1998,7 +2005,7 @@ function drawQueue(tickets, byMe = [], resolved = []) {
   };
   if (!groups[tab]) tab = 'action'; // e.g. the removed Following tab was remembered
   const list = groups[tab].list;
-  const empty = { action: 'Nothing is waiting on you. 🎉', waiting: 'No tickets are waiting on customers.', ignored: 'Nothing cooling down. Cool down parks a mentioned ticket until you are mentioned again, or an unassigned one until something new happens on it. A ticket whose chat you cooled down (⋯ menu) waits here until someone else updates it.', mine: 'No tickets where you made the latest update in the last 24 hours.', all: 'No tickets.', done: 'No solved or closed tickets synced yet. Tickets you solve, or that you follow and get solved, show here.' }[tab];
+  const empty = { action: 'Nothing is waiting on you. 🎉', waiting: 'No tickets are waiting on customers.', ignored: 'Nothing cooling down. Cool down parks a mentioned ticket until you are mentioned again, or an unassigned one until something new happens on it. A ticket whose chat you cooled down (⋯ menu) waits here until someone else updates it.', mine: 'No tickets where you made the latest update in the last 24 hours.', all: 'No tickets.', done: 'No tickets solved or closed in the last 30 days. Tickets you solve, or that you follow and get solved, show here.' }[tab];
   if (!list.length) { $('#queue').innerHTML = `<div class="empty">${empty}</div>`; return; }
   if (tab === 'action') {
     const fresh = list.filter((t) => t.relation === 'unassigned'), rest = list.filter((t) => t.relation !== 'unassigned');
@@ -2042,7 +2049,7 @@ async function zendeskQuickLogin(e) {
 
 async function refreshDashboard() {
   if (state.route.name !== 'dashboard') return;
-  const [status, tickets, perf, byMe, allTickets, resolved] = await Promise.all([api('/api/status'), api('/api/tickets'), api('/api/performance'), api('/api/tickets/updated-by-me').catch(() => []), api('/api/tickets?scope=all').catch(() => []), api('/api/tickets?scope=resolved').catch(() => [])]);
+  const [status, tickets, perf, byMe, allTickets, resolved] = await Promise.all([api('/api/status'), api('/api/tickets'), api('/api/performance'), api('/api/tickets/updated-by-me').catch(() => []), api('/api/tickets?scope=all').catch(() => []), api('/api/tickets?scope=resolved&days=30').catch(() => [])]);
   const z = status.zendesk;
   state.meId = z.me?.id || null;
   $('#syncLine').textContent = !z.configured ? 'Zendesk not connected' :

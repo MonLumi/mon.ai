@@ -100,6 +100,8 @@ app.get('/api/tickets', wrap((req) => {
   const where = [scope === 'open' ? "status NOT IN ('solved','closed')" : resolved ? "status IN ('solved','closed')" : '1=1'];
   const args = [];
   if (org) { where.push('org = ?'); args.push(org); }
+  const days = Number(req.query.days);
+  if (resolved && days > 0) { where.push('updated_at >= ?'); args.push(new Date(Date.now() - days * 864e5).toISOString().replace(/\.\d+Z$/, 'Z')); }
   return db.prepare(`SELECT id, subject, status, priority, org, org_name, requester, assignee, assignee_id, created_at, updated_at, due_at, sla_breach_at, COALESCE(relation, 'assigned') AS relation, needs_me, needs_me_reason, COALESCE(upvoted, 0) AS upvoted, upvoted_at, ${zendesk.COOLED} AS ignored, (${zendesk.CHAT_COOLED} OR ${zendesk.TICKET_COOLED}) AS chat_cooled, score, reasons, url, my_update_at
     FROM tickets WHERE ${where.join(' AND ')} ORDER BY ${resolved ? 'updated_at DESC' : 'COALESCE(upvoted, 0) DESC, score DESC, updated_at DESC'} LIMIT ${resolved ? 200 : 500}`).all(...args)
     .map((t) => ({ ...t, reasons: JSON.parse(t.reasons) }));
