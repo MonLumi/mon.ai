@@ -42,7 +42,8 @@ A bold label per section, then `-` bullets (or a small table where it reads bett
 
 ## 4. Formatting
 On top of the general draft rules:
-- Avoid overusing bold text and inline code. Lists can nest (two spaces).
+- Avoid overusing bold text. Lists can nest (two spaces).
+- Inline code only for a literal value someone would copy or type exactly (a command, a file path, a header, a config key or value). Resource, site, service, rule or environment names, hostnames, IDs mentioned for reference, ticket numbers and statuses stay plain text.
 - Tables for evidence that has several fields per row (events, timings, rule matches, before / after): at most 5 short columns, one fact per cell. Use bullets instead when there are only one or two fields.
 - Code blocks for KQL, expressions or commands.
 - Headings (`###`) only for a long note with clearly separate parts; otherwise bold labels. No horizontal rules.

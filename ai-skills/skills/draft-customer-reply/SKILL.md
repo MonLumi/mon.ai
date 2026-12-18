@@ -22,5 +22,5 @@ Write a reply I can paste into Zendesk. Do not post it anywhere. Put only the re
 On top of the general draft rules, keep it light for a customer:
 - Short paragraphs; `-` or numbered lists for steps or several items; **bold** sparingly for the one thing they must not miss (a date, an action for them).
 - A small table only when it really helps the customer (e.g. affected URLs with their status, or a schedule): at most 4 short columns.
-- `inline code` only for values they need to copy (a URL path, a header, an IP).
+- Inline code only for a value they must copy or type exactly (a URL path, a header, an IP), and rarely: most replies need none. Names of products, sites, services, environments, rules or settings, hostnames mentioned in passing, ticket numbers and statuses stay plain text.
 - No headings unless the reply is long.
