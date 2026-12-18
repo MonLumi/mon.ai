@@ -5068,6 +5068,7 @@ async function advancedSettings(org = 'All') {
         ['Azure blocked words', `<div class="adv-chips">${codes(h.guards.azure.denyVerbs)}</div>`],
         ['Cloudflare', `Read-only API token${h.guards.cloudflare.zoneAllowList ? ' · zones limited to the configured account' : ' · <span class="pill amber">no zone limit</span>'}`],
         ['Zendesk', esc(h.guards.zendesk)],
+        ['Web', esc(h.guards.web || '')],
         ['Files', esc(h.guards.files)],
       ])}
     </div>
