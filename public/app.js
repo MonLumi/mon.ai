@@ -2786,6 +2786,11 @@ function describeTool(t) {
     case 'squadcast_incidents': return { icon: '🚨', label: 'Squadcast incidents', detail: short([i.org, i.search, i.from && `${i.from} → ${i.to || 'now'}`].filter(Boolean).join(' · ')) };
     case 'squadcast_get': return { icon: '🚨', label: 'Squadcast API', detail: short(i.path) };
     case 'azure_profiles': return { icon: '🔑', label: 'Checking Azure sign-ins', detail: '' };
+    case 'solr_instances': return { icon: '☸', label: 'Listing Solr instances', detail: short([i.client, i.search].filter(Boolean).join(' · ')) };
+    case 'solr_health': return { icon: '☸', label: 'Checking Solr health', detail: short(i.instance || '') };
+    case 'solr_logs': return { icon: '☸', label: 'Reading Solr logs', detail: short([i.instance, i.grep, i.hours && `${i.hours}h`, i.previous && 'previous'].filter(Boolean).join(' · ')) };
+    case 'solr_kubectl': return { icon: '☸', label: `kubectl ${(i.args || []).slice(0, 3).join(' ')}`, detail: short(i.instance || '') };
+    case 'offer_solr_dashboard': return { icon: '☸', label: 'Offering the Solr dashboard', detail: short(i.instance || '') };
     case 'azure_cli': {
       const a = i.args || [];
       const flag = a.findIndex((x) => x.startsWith('-'));
@@ -2876,7 +2881,7 @@ function splitNext(text = '') {
 const PLAN_ICONS = {
   zendesk_public_reply: ['✉️', 'Public reply'], zendesk_internal_note: ['🗒', 'Internal note'], zendesk_set_status: ['🔁', 'Set status'],
   zendesk_assign: ['👤', 'Re-assign'], zendesk_add_followers: ['👥', 'Add followers'], zendesk_set_fields: ['🏷', 'Set fields'],
-  zendesk_log_time: ['⏱', 'Log time'], azure_cli: ['▣', 'Azure CLI'], cloudflare_change: ['☁', 'Cloudflare'],
+  zendesk_log_time: ['⏱', 'Log time'], azure_cli: ['▣', 'Azure CLI'], kubectl: ['☸', 'kubectl (Solr)'], cloudflare_change: ['☁', 'Cloudflare'],
   ado_update: ['📋', 'Azure DevOps'], git: ['⎇', 'Git'], manual: ['✋', 'You do this'],
 };
 /** Plain-text version of a plan, for Copy plan. */
@@ -3041,6 +3046,8 @@ function paramsHtml(params) {
 // Params the command block already shows (azure_cli): not repeated as rows.
 const PLAN_HIDDEN_PARAMS = new Set(['args', 'subscription', 'org', 'env', 'tempAccess', 'waitSeconds']);
 const GIT_HIDDEN_PARAMS = new Set(['command', 'repo']);
+const KUBE_HIDDEN_PARAMS = new Set(['args', 'context', 'namespace', 'env', 'waitSeconds']);
+const ENV_PILL = { prod: ['red', 'Prod'], preprod: ['amber', 'PreProd'], nonprod: ['', 'NonProd'] };
 const isDiff = (t) => /^@@ -\d/m.test(t || '');
 /** A unified diff with added / removed lines coloured. */
 const diffHtml = (t) => `<div class="plan-content plan-diff">${String(t).split('\n').map((l) => {
@@ -3052,8 +3059,9 @@ function planCard(p) {
   const steps = p.steps.map((s, i) => {
     const [icon, kind] = PLAN_ICONS[s.action] || ['•', s.action];
     const risk = s.risk || (s.action === 'zendesk_public_reply' ? 'high' : '');
-    const params = Object.fromEntries(Object.entries(s.params || {}).filter(([k]) => (s.action !== 'azure_cli' || !PLAN_HIDDEN_PARAMS.has(k)) && (s.action !== 'git' || !GIT_HIDDEN_PARAMS.has(k))));
-    const env = s.action === 'azure_cli' && s.params?.env ? `<span class="pill ${s.params.env === 'prod' ? 'red' : ''}">${s.params.env === 'prod' ? 'Prod' : 'NonProd'}</span>` : '';
+    const params = Object.fromEntries(Object.entries(s.params || {}).filter(([k]) => (s.action !== 'azure_cli' || !PLAN_HIDDEN_PARAMS.has(k)) && (s.action !== 'git' || !GIT_HIDDEN_PARAMS.has(k)) && (s.action !== 'kubectl' || !KUBE_HIDDEN_PARAMS.has(k))));
+    const envP = ['azure_cli', 'kubectl'].includes(s.action) && s.params?.env ? ENV_PILL[String(s.params.env).toLowerCase()] || ENV_PILL.prod : null;
+    const env = envP ? `<span class="pill ${envP[0]}">${envP[1]}</span>` : '';
     const temp = s.params?.tempAccess === 'open' ? '<span class="pill amber">opens temporary access</span>' : s.params?.tempAccess === 'close' ? '<span class="pill green">closes temporary access</span>' : '';
     return `<li class="plan-step" data-step="${i}">
       <span class="plan-num">${i + 1}</span>
@@ -3075,7 +3083,7 @@ function planCard(p) {
     <ol class="plan-steps">${steps}</ol>
     ${list('Checked', p.checks)}${list('Assumptions to confirm', p.assumptions)}${list('Based on', p.basedOn)}
     <div class="plan-foot">
-      <span class="plan-note">Nothing runs on its own: an Azure CLI, git or pull-request step runs only when you click its ▶ Run, as you (your Azure CLI sign-in, your git credentials). Every action is logged on the <a href="#/history">History</a> page.</span>
+      <span class="plan-note">Nothing runs on its own: an Azure CLI, kubectl, git or pull-request step runs only when you click its ▶ Run, as you (your Azure CLI sign-in, your kubeconfig, your git credentials). Every action is logged on the <a href="#/history">History</a> page.</span>
       <span class="plan-actions">
         <button type="button" class="btn" data-plan-revise>✎ Revise</button>
         <button type="button" class="copy-btn" data-plan-copy>${COPY_ICON}<span>Copy plan</span></button>
@@ -3094,6 +3102,8 @@ const STEP_HINTS = {
   signin: 'The Azure CLI sign-in for this client is missing or expired. Retry opens the sign-in terminal and waits for you.',
   timeout: 'It took too long (slow over VPN?). Check the resource before running it again; a long job can run with --no-wait plus a verify step.',
   restart: 'mon.ai restarted while this ran. Check the resource before running it again.',
+  kube_signin: 'kubectl could not sign in to the cluster. In a terminal run <code>kubectl --context &lt;context&gt; get ns</code> (finish any device-code sign-in), or refresh it with <code>az aks get-credentials</code>, then Retry. Lens uses the same kubeconfig.',
+  kube_forbidden: 'The cluster refused it: your account may lack write access to this namespace (or a PIM role on the AKS cluster is not active). Activate it, or do this step in Lens and mark it done.',
 };
 const elapsedText = (iso) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`; };
 setInterval(() => document.querySelectorAll('[data-elapsed]').forEach((el) => { el.textContent = elapsedText(el.dataset.elapsed); }), 1000);
@@ -3183,12 +3193,15 @@ document.addEventListener('click', async (e) => {
       b.disabled = true;
       await api(`${url}/run`, { method: 'POST', body: {} });
     } else if (act === 'run') {
-      const prod = s.params?.env !== 'nonprod';
-      const undo = s.params?.rollback ? (Array.isArray(s.params.rollback) ? `az ${s.params.rollback.join(' ')}` : String(s.params.rollback)) : s.reversible === false ? 'Not reversible' : '—';
+      const kube = s.action === 'kubectl';
+      const envKey = String(s.params?.env || 'prod').toLowerCase();
+      const prod = envKey !== 'nonprod';
+      const envLabel = (ENV_PILL[envKey] || ENV_PILL.prod)[1];
+      const undo = s.params?.rollback ? (Array.isArray(s.params.rollback) ? `${kube ? 'kubectl' : 'az'} ${s.params.rollback.join(' ')}` : String(s.params.rollback)) : s.reversible === false ? 'Not reversible' : '—';
       const ok = await confirmDialog({
         title: `Run step ${n + 1}?`,
         intro: `${esc(s.summary)}<div class="pp-code plan-cmd" style="margin-top:8px"><pre>${esc(planStates.get(id)?.steps[n]?.command || '')}</pre></div>`,
-        rows: [['Client', esc(s.params?.org || p.org || '—')], ['Environment', prod ? '<b>Prod</b>' : 'NonProd'], ['Risk', esc(s.risk || '—')], ['Undo', esc(undo)]],
+        rows: [['Client', esc(s.params?.org || p.org || '—')], ...(kube ? [['Instance', esc(s.params?.dwId || '—')]] : []), ['Environment', prod ? `<b>${envLabel}</b>` : envLabel], ['Risk', esc(s.risk || '—')], ['Undo', esc(undo)]],
         ok: '▶ Run', danger: prod && s.risk === 'high',
       });
       if (!ok) return;
