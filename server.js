@@ -140,8 +140,8 @@ app.post('/api/tickets/:id/update', wrap((req) => {
     uploads: b.uploads,
   });
 }));
-// An image pasted into the Zendesk panel's editor goes to Zendesk's Uploads API; Submit attaches it by its token.
-app.post('/api/zendesk/uploads', express.raw({ type: 'application/octet-stream', limit: '20mb' }), wrap((req) => zendesk.uploadFile(String(req.query.name || 'image.png'), String(req.query.type || ''), req.body)));
+// A file attached (or image pasted, inline=1) in the Zendesk panel goes to Zendesk's Uploads API; Submit attaches it by its token.
+app.post('/api/zendesk/uploads', express.raw({ type: 'application/octet-stream', limit: zendesk.MAX_UPLOAD }), wrap((req) => zendesk.uploadFile(String(req.query.name || 'file'), String(req.query.type || ''), req.body, { inline: req.query.inline === '1' })));
 app.post('/api/tickets/:id/ignore', wrap((req) => zendesk.setIgnored(Number(req.params.id), !!req.body.ignore)));
 app.post('/api/tickets/:id/upvote', wrap((req) => zendesk.setUpvote(Number(req.params.id), req.body.upvoted === true)));
 app.get('/api/zendesk/directory', wrap(() => zendesk.directory()));

@@ -590,6 +590,18 @@ function rteHtml(ed, { preview = false } = {}) {
     ALLOWED_URI_REGEXP: preview ? /^(https?:|mailto:|blob:|\/users\/\d+$)/i : /^(https?:|mailto:|\/users\/\d+$)/i,
   }))).trim();
 }
+/** Send a file to Zendesk's Uploads API (through mon.ai): { token, url, name, size }. The token lasts 60 minutes. */
+const ZD_MAX_UPLOAD = 50 * 1024 * 1024;
+const ZD_UPLOAD_TTL = 55 * 60 * 1000;
+async function zdUpload(f, name, { inline = false } = {}) {
+  if (!f.size) throw new Error('the file is empty');
+  if (f.size > ZD_MAX_UPLOAD) throw new Error('larger than 50 MB (Zendesk\'s limit)');
+  const res = await fetch(`/api/zendesk/uploads?name=${encodeURIComponent(name)}&type=${encodeURIComponent(f.type)}${inline ? '&inline=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
+  const r = await res.json().catch(() => ({}));
+  if (!res.ok || !r.token) throw new Error(r.error || res.statusText);
+  return r;
+}
+const fmtFileSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const RTE_IMG = /^image\/(png|jpeg|gif|webp|bmp)$/;
 // URLs written as plain text, without trailing punctuation such as the full stop of a sentence:
 // http(s)://…, www.…, or a bare domain (support.example.com/agent/tickets/1). A bare domain counts when it
@@ -655,8 +667,8 @@ function linkDialog({ url = '', text = '', editing = false } = {}) {
     (url ? tIn : uIn).select();
   });
 }
-/** Wire a toolbar made by rteToolbar() to a contenteditable editor. `onChange` runs after edits. `images`: paste/drop images (uploaded to Zendesk). */
-function wireRte(bar, ed, onChange = () => {}, { images = false } = {}) {
+/** Wire a toolbar made by rteToolbar() to a contenteditable editor. `onChange` runs after edits. `images`: paste/drop images (uploaded to Zendesk). `onFiles`: gets any other pasted/dropped files. */
+function wireRte(bar, ed, onChange = () => {}, { images = false, onFiles = null } = {}) {
   let saved = null; // the editor's selection, kept while you use the toolbar
   const keep = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) saved = s.getRangeAt(0).cloneRange(); };
   const restore = () => { ed.focus(); if (saved) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); } };
@@ -988,6 +1000,7 @@ function wireRte(bar, ed, onChange = () => {}, { images = false } = {}) {
   // Pasted / dropped images: shown right away from the local copy, uploaded to Zendesk meanwhile.
   // The upload's token goes with the comment on Submit (see rteUploads); a failed upload is removed.
   const imageFiles = (dt) => (images ? [...(dt?.files || [])].filter((f) => RTE_IMG.test(f.type)) : []);
+  const otherFiles = (dt) => (onFiles ? [...(dt?.files || [])].filter((f) => !RTE_IMG.test(f.type)) : []);
   const addImages = async (files) => {
     for (const f of files) {
       const key = `up${Math.random().toString(36).slice(2, 10)}`;
@@ -995,9 +1008,7 @@ function wireRte(bar, ed, onChange = () => {}, { images = false } = {}) {
       onChange();
       try {
         const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-        const res = await fetch(`/api/zendesk/uploads?name=${encodeURIComponent(name)}&type=${encodeURIComponent(f.type)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
-        const r = await res.json().catch(() => ({}));
-        if (!res.ok || !r.token) throw new Error(r.error || res.statusText);
+        const r = await zdUpload(f, name, { inline: true });
         const img = ed.querySelector(`[data-up="${key}"]`);
         if (img) { img.dataset.zdToken = r.token; img.dataset.zdUrl = r.url || ''; img.alt = r.name || name; img.title = `${r.name || name} · uploaded to Zendesk, sent with this comment`; img.classList.remove('uploading'); }
       } catch (err) {
@@ -1009,9 +1020,11 @@ function wireRte(bar, ed, onChange = () => {}, { images = false } = {}) {
   };
   ed.addEventListener('dragover', (e) => { if (images && [...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file')) e.preventDefault(); });
   ed.addEventListener('drop', (e) => {
-    const files = imageFiles(e.dataTransfer);
-    if (!files.length) return;
+    const files = imageFiles(e.dataTransfer), others = otherFiles(e.dataTransfer);
+    if (!files.length && !others.length) return;
     e.preventDefault();
+    if (others.length) onFiles(others);
+    if (!files.length) return;
     const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
     if (at && ed.contains(at.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(at); } else ed.focus();
     addImages(files);
@@ -1021,8 +1034,8 @@ function wireRte(bar, ed, onChange = () => {}, { images = false } = {}) {
   ed.addEventListener('paste', (e) => {
     const html = e.clipboardData?.getData('text/html');
     const text = e.clipboardData?.getData('text/plain');
-    const files = imageFiles(e.clipboardData);
-    if (files.length && !text?.trim()) { e.preventDefault(); addImages(files); return; }
+    const files = imageFiles(e.clipboardData), others = otherFiles(e.clipboardData);
+    if ((files.length || others.length) && !text?.trim()) { e.preventDefault(); if (others.length) onFiles(others); if (files.length) addImages(files); return; }
     if (!html && !text) { if (e.clipboardData?.files?.length) { e.preventDefault(); toast(images ? 'Only images (PNG, JPEG, GIF, WebP) can be pasted here' : 'Images can\'t be pasted here'); } return; }
     e.preventDefault();
     if (html) {
@@ -1318,6 +1331,7 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
       <span class="tk-top-tools">
       <span class="tk-macro-wrap" id="tkMacroWrap"><button type="button" class="btn small" id="tkMacroBtn" title="Apply a Zendesk macro: fills the reply and the changes it makes; nothing is sent until you Submit">⚡ Macros</button>
         <div class="macro-pop" id="tkMacroPop" hidden><input id="tkMacroQ" placeholder="Search macros…" autocomplete="off"><div class="macro-list" id="tkMacroList"></div></div></span>
+      <button type="button" class="btn small" id="tkAttach" title="Attach files to this reply or note (up to 50 MB each). You can also drop or paste them here.">📎 Attach</button><input type="file" id="tkFileInput" multiple hidden>
       <button type="button" class="rte-btn rte-toggle" id="tkFmt" title="Formatting toolbar" aria-pressed="false">Aa</button>
       <div class="tk-timer" title="Time spent on this ticket, logged to Zendesk on Submit (like the Time Tracking app)">
         <label class="check"><input type="checkbox" name="logTime" checked> ⏱</label>
@@ -1344,6 +1358,7 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
         <button type="button" class="rte-size" id="tkGrow" title="Open a big editor (or drag the corner to resize here)">⤢</button>
         <div class="mention-pop" id="tkMention" hidden></div>
       </div>
+      <div class="tk-chips tk-files" id="tkFiles" hidden></div>
     </div>
     <div class="tk-people">
       <label class="tk-label">Assignee</label>
@@ -1392,7 +1407,51 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
     closePop();
     summarize();
   };
-  wireRte(form.querySelector('.rte-bar'), editor, () => summarize(), { images: true });
+  // ---- attached files: uploaded to Zendesk right away, attached to the comment on Submit
+  let files = []; // { key, name, size, token, at, file } — `file` only while this panel is open; no token = uploading
+  const drawFiles = () => {
+    const box = $('#tkFiles');
+    box.hidden = !files.length;
+    box.innerHTML = files.map((f) => `<span class="chip ${f.token ? 'new' : 'uploading'}" title="${esc(f.name)}${f.token ? ' · uploaded to Zendesk, sent with this comment' : ' · uploading to Zendesk…'}">${f.token ? '📎' : '<span class="spinner"></span>'} <span class="tk-file-name">${esc(f.name)}</span> <span class="sub">${fmtFileSize(f.size)}</span><button type="button" data-file-x="${f.key}" title="Remove" aria-label="Remove ${esc(f.name)}">✕</button></span>`).join('');
+  };
+  const uploadFiles = async (list) => {
+    const failed = [];
+    for (const f of list) {
+      if (!files.includes(f)) continue; // removed while waiting
+      try {
+        const r = await zdUpload(f.file, f.name);
+        Object.assign(f, { token: r.token, name: r.name || f.name, at: Date.now() });
+        if (!form.isConnected) { toast(`${f.name}: the Zendesk panel closed during the upload; attach it again`); continue; }
+      } catch (err) {
+        files = files.filter((x) => x !== f);
+        failed.push(`${f.name} not attached: ${err.message}`);
+        if (!form.isConnected) continue;
+      }
+      drawFiles(); summarize();
+    }
+    if (failed.length) toast(failed.join(' · '));
+  };
+  const addFiles = (list) => {
+    const added = [...list].map((file) => ({ key: Math.random().toString(36).slice(2, 10), name: file.name || 'file', size: file.size, token: null, at: 0, file }));
+    files.push(...added);
+    drawFiles();
+    uploadFiles(added);
+  };
+  $('#tkAttach').onclick = () => $('#tkFileInput').click();
+  $('#tkFileInput').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; editor.focus(); };
+  $('#tkFiles').addEventListener('click', (e) => {
+    const x = e.target.closest('[data-file-x]');
+    if (x) { files = files.filter((f) => f.key !== x.dataset.fileX); drawFiles(); summarize(); }
+  });
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  form.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); form.classList.add('dropping'); } });
+  form.addEventListener('dragleave', (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('dropping'); });
+  form.addEventListener('drop', (e) => {
+    form.classList.remove('dropping');
+    if (e.defaultPrevented || !e.dataTransfer?.files.length) return; // the editor took it
+    e.preventDefault(); addFiles(e.dataTransfer.files);
+  });
+  wireRte(form.querySelector('.rte-bar'), editor, () => summarize(), { images: true, onFiles: addFiles });
   // Bigger / smaller editing area; the size you drag to (or pick) is remembered.
   try { const h = localStorage.getItem('mon.rteHeight'); if (h) editor.style.height = h; } catch { /* storage unavailable */ }
   const saveHeight = () => { if (bigPop) return; try { localStorage.setItem('mon.rteHeight', editor.style.height || ''); } catch { /* ignore */ } };
@@ -1440,6 +1499,7 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
       form.assign.value = snap.assign; setStatus(snap.chosen);
       form.querySelectorAll('[data-field]').forEach((el) => { if (el.dataset.field in snap.fields) el.value = snap.fields[el.dataset.field]; });
       macro = snap.macro; drawMacroApplied();
+      files = snap.files; drawFiles();
       drawCcs(); drawFollowers(); setMode(snap.mode);
     }
     summarize();
@@ -1466,7 +1526,7 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
     wrap.querySelector('.big-compose-body').append(form);
     document.body.append(wrap);
     bigPop = { wrap, home, snap: {
-      html: editor.innerHTML, mode, ccAdd: [...ccAdd], ccRemove: [...ccRemove], macro, assign: form.assign.value, chosen,
+      html: editor.innerHTML, files: [...files], mode, ccAdd: [...ccAdd], ccRemove: [...ccRemove], macro, assign: form.assign.value, chosen,
       followers: [...followersNow], fields: Object.fromEntries([...form.querySelectorAll('[data-field]')].map((el) => [el.dataset.field, el.value])),
     } };
     wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) closeBig('keep'); });
@@ -1702,7 +1762,7 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
     return {
       status: chosen && chosen !== t.status ? chosen : undefined,
       html: rteHasContent(editor) ? rteHtml(editor) : '',
-      uploads: rteUploads(editor),
+      uploads: [...rteUploads(editor), ...files.filter((f) => f.token).map((f) => f.token)],
       public: mode === 'public',
       ccs: mode === 'public' ? { add: ccAdd.map((p) => (p.id ? { id: p.id } : { email: p.email })), remove: [...ccRemove] } : { add: [], remove: [] },
       addFollowers,
@@ -1720,7 +1780,9 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
     if (x.groupId !== undefined) parts.push(`assign → ${x.assigneeId ? agentName(x.assigneeId) : `${dir.find((g) => g.id === x.groupId)?.name} (group)`}`);
     if (x.addFollowers.length) parts.push(`+followers ${x.addFollowers.map(agentName).join(', ')}`);
     if (x.html) parts.push(x.public ? 'public reply' : 'internal note');
-    if (x.html && x.uploads.length) parts.push(`${x.uploads.length} image${x.uploads.length === 1 ? '' : 's'}`);
+    const imgs = rteUploads(editor).length;
+    if (x.html && imgs) parts.push(`${imgs} image${imgs === 1 ? '' : 's'}`);
+    if (files.length) parts.push(`${files.length} file${files.length === 1 ? '' : 's'}${x.html ? '' : ' (write a reply or note to send with)'}`);
     if (x.ccs.add.length) parts.push(`+CC ${ccAdd.map((p) => p.name || p.email).join(', ')}`);
     if (x.ccs.remove.length) parts.push(`−CC ${curCcs.filter((c) => ccRemove.has(c.id)).map((c) => c.name).join(', ')}`);
     if (x.addTags) parts.push(`+tags ${x.addTags.join(', ')}`);
@@ -1741,12 +1803,13 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
     const fv = fieldVals();
     const fieldsChanged = Object.keys(fv).some((k) => fv[k] !== fields0[k]);
     const addFollowers = [...followersNow].filter((x) => !curFollowers.includes(x));
-    const any = rteHasContent(editor) || ccAdd.length || ccRemove.size || addFollowers.length || form.assign.value !== current
+    const kept = files.filter((f) => f.token).map(({ file: _f, ...f }) => f);
+    const any = rteHasContent(editor) || kept.length || ccAdd.length || ccRemove.size || addFollowers.length || form.assign.value !== current
       || chosen !== status0 || fieldsChanged || macro || mode !== 'internal';
     if (!any) { tkDraftSave(t.id, null); return; }
     const clone = editor.cloneNode(true);
     clone.querySelectorAll('img.uploading').forEach((i) => i.remove()); // not uploaded yet: can't be restored
-    tkDraftSave(t.id, { html: clone.innerHTML, mode, ccAdd, ccRemove: [...ccRemove], addFollowers, assign: form.assign.value, chosen, fields: fv, macro });
+    tkDraftSave(t.id, { html: clone.innerHTML, files: kept, mode, ccAdd, ccRemove: [...ccRemove], addFollowers, assign: form.assign.value, chosen, fields: fv, macro });
   };
   const drawFollowers = () => {
     const pool = members.filter((a) => !followersNow.has(a.id));
@@ -1825,6 +1888,9 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
     if (draft.chosen && editable.includes(draft.chosen)) setStatus(draft.chosen);
     form.querySelectorAll('[data-field]').forEach((el) => { if (draft.fields && el.dataset.field in draft.fields) el.value = draft.fields[el.dataset.field]; });
     macro = draft.macro || null; drawMacroApplied();
+    files = (draft.files || []).filter((f) => Date.now() - f.at < ZD_UPLOAD_TTL); drawFiles();
+    const lapsed = (draft.files || []).length - files.length;
+    if (lapsed) toast(`${lapsed} attached file${lapsed === 1 ? '' : 's'} expired in Zendesk (kept 60 minutes until sent); attach again`);
     drawCcs(); drawFollowers(); showRequired();
     setMode(draft.mode === 'public' ? 'public' : 'internal');
   }
@@ -1843,6 +1909,18 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
     const x = summarize();
     const changes = { ...x };
     if (rteUploading(editor)) { toast('An image is still uploading to Zendesk. Submit again in a moment.'); return; }
+    if (files.some((f) => !f.token)) { toast('A file is still uploading to Zendesk. Submit again in a moment.'); return; }
+    if (files.length && !changes.html) { toast('Files are sent with a reply or note: write one first'); editor.focus(); return; }
+    const stale = files.filter((f) => Date.now() - f.at > ZD_UPLOAD_TTL);
+    if (stale.length) {
+      files = files.filter((f) => f.file || !stale.includes(f));
+      const again = stale.filter((f) => f.file);
+      again.forEach((f) => { f.token = null; });
+      drawFiles(); summarize(); uploadFiles(again);
+      toast(again.length === stale.length ? 'Attached files expired in Zendesk and are uploading again. Submit again in a moment.' : 'Some attached files expired in Zendesk (kept 60 minutes until sent). Attach them again.');
+      return;
+    }
+    if (changes.uploads.length > 20) { toast('At most 20 files and images per comment'); return; }
     if (!changes.html) { delete changes.html; delete changes.public; }
     if (!changes.html || !changes.uploads.length) delete changes.uploads;
     if (!x.ccs.add.length && !x.ccs.remove.length) delete changes.ccs;
@@ -1878,6 +1956,7 @@ async function renderZendeskPanel(id, body, { fresh = false, head = null } = {})
           if (ccRemove.size) rows.push(['CC removed', esc(curCcs.filter((c) => ccRemove.has(c.id)).map((c) => c.name).join(', '))]);
         }
         rows.push([replying ? 'Public reply' : 'Internal note', `<div class="modal-note rte-view">${rteHtml(editor, { preview: true })}</div>`]);
+        if (files.length) rows.push(['Files', files.map((f) => `📎 ${esc(f.name)} <span class="sub">${fmtFileSize(f.size)}</span>`).join('<br>')]);
       }
       if (changes.timeSpent) rows.push(['Time logged', `<span class="mono">${fmtTime(changes.timeSpent)}</span>`]);
       const extra = [solving && 'solve', reassigning && 're-assign'].filter(Boolean).join(' and ');
